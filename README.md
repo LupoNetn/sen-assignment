@@ -1,50 +1,98 @@
-# Welcome to your Expo app 👋
+# SEN Assignment — React Native Calculator
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A dark, iOS-style calculator built with React Native and Expo as a software-engineering
+course assignment (the Expo app is named `sen-214-assignment`). It does the four basic
+operations plus percentage and sign-toggle, keeps a tappable history of the last ten
+calculations, and evaluates expressions with a hand-written parser instead of `eval()`.
 
-## Get started
+## Overview
 
-1. Install dependencies
+The app is a single screen (`app/index.tsx`) with a large display, the pending expression
+above it, and a 5×4 keypad. Pressing an operator stores `"<value> <operator> "` as the
+expression; pressing `=` evaluates the full string through the utilities in
+`utils/calculatorUtils.ts`, shows the formatted result, and prepends the calculation to
+the history. A second, simpler calculator screen exists at `app/calculator.tsx` (same
+keypad and logic, no history panel); the root layout registers only `index`, so that
+screen is not reachable in the running app as configured.
 
-   ```bash
-   npm install
-   ```
+## Features (verified in code)
 
-2. Start the app
+- Digits, decimal point (duplicate decimals in one number are rejected), `+`, `-`, `×`, `÷`
+- `AC` clear, `⌫` backspace, `%` percentage, `±` sign toggle
+- **History panel** — animated open/close (Reanimated spring/timing), last 10 successful
+  calculations, tap an entry to reuse its result, clear-all button
+- **Safe evaluation** — tokeniser + shunting-yard algorithm with operator precedence
+  (`×`/`÷` before `+`/`-`); division by zero and invalid expressions show `Error`
+- Result formatting that trims floating-point noise (rounds to 9 decimal places)
+- Colour-coded keys (clear/function/operator/equals) via a reusable
+  `CalculatorButton` component
 
-   ```bash
-   npx expo start
-   ```
+## How it works
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```mermaid
+flowchart TD
+    Keys["CalculatorButton keypad"] --> Screen["app/index.tsx state: display, expression, result, history"]
+    Screen -->|"digit / decimal"| Guard["canAddCharacter checks"]
+    Screen -->|"operator"| Expr["expression = value + operator"]
+    Screen -->|"equals"| Eval["evaluateExpression"]
+    Eval --> Tokenise["Tokenise numbers and operators"]
+    Tokenise --> Shunting["Shunting-yard to postfix"]
+    Shunting --> Stack["Stack evaluation"]
+    Stack --> Screen
+    Screen --> History["History panel - last 10, tap to reuse"]
+    Screen --> Display["Display + expression + result"]
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Tech stack
 
-## Learn more
+- Expo SDK 54, React Native 0.81, React 19, TypeScript
+- Expo Router (file-based routing, `main: expo-router/entry`)
+- React Native Reanimated for the history panel animation
+- ESLint via `eslint-config-expo`
 
-To learn more about developing your project with Expo, look at the following resources:
+## Project structure
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```text
+app/
+  _layout.tsx            Root stack (index screen, header hidden)
+  index.tsx              Calculator with history (the running app)
+  calculator.tsx         Simpler calculator variant (not registered in layout)
+components/
+  CalculatorButton.tsx   Keypad button with type-based styling
+utils/
+  calculatorUtils.ts     Tokeniser, shunting-yard evaluator, formatting helpers
+assets/images/           Expo icon/splash assets
+app.json                 Expo configuration (name, slug, scheme, icons)
+```
 
-## Join the community
+## Running it
 
-Join our community of developers creating universal apps.
+```bash
+npm install
+npm start          # Expo dev server; scan the QR code with Expo Go
+npm run android    # open on Android emulator/device
+npm run ios        # open on iOS simulator/device
+npm run web        # run in the browser
+npm run lint       # ESLint
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+(`reset-project` also exists in `package.json`, but it is the stock Expo template script
+that moves the app aside — don't run it unless you want a blank project.)
+
+## What I practised
+
+- Modelling a small state machine (display vs. pending expression vs. reset-on-next-digit)
+  with React hooks
+- Writing a real expression parser — tokenising, precedence, postfix evaluation — rather
+  than reaching for `eval()`
+- Componentising repeated UI (one button component, five visual types)
+- Animating layout with Reanimated shared values
+
+## Limitations
+
+- One binary operation at a time from the keypad: pressing a second operator replaces the
+  pending expression rather than chaining (the parser itself handles longer expressions).
+- No parentheses, scientific functions, or keyboard input.
+- History is in-memory only — it resets when the app restarts; nothing is persisted.
+- No tests; the parser in `calculatorUtils.ts` is the obvious candidate for unit tests.
+- `app/calculator.tsx` duplicates most of `index.tsx` and is dead code as routed.
